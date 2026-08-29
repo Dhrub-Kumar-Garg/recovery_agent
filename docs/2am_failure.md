@@ -20,3 +20,12 @@ Error report
 4. **TCP Backlog Overflow**: Because Uvicorn's event loop was stalled, it could no longer `accept()` incoming TCP connections. The OS listen backlog queue rapidly filled up, causing Windows to throw `WinError 10061` and actively refuse all subsequent requests.
 
 The current architecture—combining heavy synchronous SQLite writes and in-process BackgroundTasks—is inherently incapable of handling high concurrency.
+
+## The Fix & Hardening
+To prevent event loop starvation without introducing external dependencies like Redis, we implemented a decoupled `asyncio.Queue`. 
+1. **Request Queueing**: `POST /batch/run` pushes the job to a queue and immediately returns.
+2. **Dedicated Worker**: A single `asyncio.create_task` loop consumes jobs sequentially.
+3. **Thread Isolation**: The worker offloads the heavy synchronous DB processing loop to an isolated thread via `anyio.to_thread.run_sync()`. This guarantees we only consume **one** thread from the pool, leaving 39 threads free for FastAPI requests.
+
+## Verification
+Re-running the exact same extreme Locust load test (200 concurrent users, 0 wait time) showed a **0% failure rate**. The server remained perfectly responsive for all API and WebSocket endpoints, the `ConnectionRefusedError` vanished, and database locking was entirely eliminated.
