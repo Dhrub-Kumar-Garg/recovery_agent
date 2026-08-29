@@ -3,11 +3,6 @@
 @tailwind utilities;
 
 body {
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
-
-body {
   @apply bg-background text-foreground;
   margin: 0;
   padding: 0;
