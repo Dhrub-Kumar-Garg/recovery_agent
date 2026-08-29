@@ -54,14 +54,14 @@ def execute_payment_link(record: dict) -> dict:
             }
             response = rzp_client.payment_link.create(payload)
             link = response.get('short_url')
-            msg = f"SMS Payload: Dear customer, your payment of {record.get('amount', 'amount')} failed. Pay here: {link}"
+            msg = f"SMS Payload: Aapka ₹{record.get('amount', 'amount')} ka payment fail ho gaya. Kripya is link se pay karein: {link}"
             print(f"[LOG] REAL PAYMENT LINK GENERATED: {msg}")
             return _get_base_result("payment_link", "sent", f"Created REAL Razorpay link: {link}")
         except Exception as e:
             print(f"Razorpay API Error, falling back to mock: {e}")
 
     link = f"https://rzp.io/mock/{uuid.uuid4().hex[:8]}"
-    msg = f"SMS Payload: Dear customer, your payment of {record.get('amount', 'amount')} failed. Pay here: {link}"
+    msg = f"SMS Payload: Aapka ₹{record.get('amount', 'amount')} ka payment fail ho gaya. Kripya is link se pay karein: {link}"
     print(f"[LOG] {msg}")
     return _get_base_result("payment_link", "sent", msg)
 
@@ -72,8 +72,8 @@ def execute_mandate_reauth(record: dict) -> dict:
     return _get_base_result("mandate_reauth", "generated", detail)
 
 def execute_reminder_nudge(record: dict) -> dict:
-    """Prints/logs a simulated SMS payload for a reminder."""
-    msg = f"SMS Payload: Friendly reminder! We will re-attempt your payment of {record.get('amount', 'amount')} tomorrow."
+    """Prints/logs a simulated SMS payload with a reminder."""
+    msg = f"SMS Payload: Hello! Aapka ₹{record.get('amount', 'amount')} ka due abhi pending hai. Kripya time par pay karein."
     print(f"[LOG] {msg}")
     return _get_base_result("reminder_nudge", "sent", msg)
 

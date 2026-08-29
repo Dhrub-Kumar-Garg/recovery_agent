@@ -16,6 +16,51 @@ from app.executors import (
     execute_escalate_human
 )
 
+def simulate_batch(max_retries: int = 3, cooldown_hours: int = 24) -> dict:
+    data_path = os.path.join(os.path.dirname(__file__), '..', '..', 'data', 'generated', 'train.csv')
+    recovered_revenue = 0.0
+    total_friction = 0.0
+    
+    try:
+        with open(data_path, 'r') as f:
+            reader = csv.DictReader(f)
+            for record in reader:
+                if str(record.get("status", "")).lower() == "success":
+                    continue
+                attempt_number = int(record.get("attempt_number", 1))
+                failure_reason = str(record.get("failure_reason", ""))
+                conf, predicted = predict_failure_reason(failure_reason)
+                
+                context = {
+                    "opt_out": str(record.get("opt_out")).lower() == "true",
+                    "failure_reason": predicted,
+                    "attempt_number": attempt_number,
+                    "consecutive_failures": int(record.get("consecutive_failures", attempt_number - 1)),
+                    "last_attempt_time": record.get("last_attempt_time", None),
+                    "confidence": conf,
+                    "max_retries": max_retries,
+                    "cooldown_hours": cooldown_hours
+                }
+                
+                proposed_action = get_policy_action(predicted)
+                action, _ = enforce_guardrails(proposed_action, predicted, context)
+                
+                if action != "no_action":
+                    total_friction += float(record.get("amount", 0.0)) * attempt_number
+                    
+                if action != "no_action" and action != "escalate_human":
+                    # Deterministic mock success
+                    amt = float(record.get("amount", 0.0))
+                    if (amt % 10) < 6: # ~60% success
+                        recovered_revenue += amt
+    except Exception as e:
+        print(f"Simulation error: {e}")
+        
+    return {
+        "revenue_recovered": recovered_revenue,
+        "customer_friction_score": total_friction
+    }
+
 def process_batch_in_process(batch_id: str, count: int, max_retries: int = 3, cooldown_hours: int = 24, manager=None):
     db = SessionLocal()
     data_path = os.path.join(os.path.dirname(__file__), '..', '..', 'data', 'generated', 'train.csv')

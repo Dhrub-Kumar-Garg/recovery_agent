@@ -9,7 +9,7 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        background: "#0A0A0A", // Near black
+        background: "#050505", // True black for trading terminal
         foreground: "#E5E5E5",
         accent: {
           400: "#2dd4bf", // Teal 400 (money recovered)

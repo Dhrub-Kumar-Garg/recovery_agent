@@ -14,8 +14,9 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 from app.db.database import SessionLocal, Base, engine
 from app.db.models import BatchRun, Transaction, Diagnosis, Decision, Action
-from app.batch_runner import process_batch_in_process
+from app.batch_runner import process_batch_in_process, simulate_batch
 from app.metrics import compute_batch_metrics
+from app.executors import SUPPORT_QUEUE
 
 Base.metadata.create_all(bind=engine)
 
@@ -76,6 +77,16 @@ async def batch_queue_worker():
 @app.on_event("startup")
 async def startup_event():
     asyncio.create_task(batch_queue_worker())
+
+@app.get("/batch/simulate")
+async def get_batch_simulation(max_retries: int = 3, cooldown_hours: int = 24):
+    """Instantly calculates the projected revenue and friction score based on policy sliders."""
+    return simulate_batch(max_retries, cooldown_hours)
+
+@app.get("/support/queue")
+async def get_support_queue():
+    """Returns the human escalation queue with Promise-to-Pay trackers."""
+    return {"queue": SUPPORT_QUEUE}
 
 @app.post("/batch/run")
 async def start_batch(count: int = 200, max_retries: int = 3, cooldown_hours: int = 24, db: Session = Depends(get_db)):
