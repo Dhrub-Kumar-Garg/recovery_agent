@@ -6,12 +6,21 @@ interface ActionOutcome {
   successes: number;
 }
 
+interface PaymentMethodOutcome {
+  total_revenue: number;
+  recovered_revenue: number;
+  total_count: number;
+  recovered_count: number;
+  recovery_rate_percent: number;
+}
+
 interface ExceptionItem {
   transaction_id: string;
   action: string;
   detail: string;
 }
 
+interface Metrics {
   revenue_recovered: number;
   recovery_rate_percent: number;
   naive_revenue_recovered: number;
@@ -19,6 +28,7 @@ interface ExceptionItem {
   customer_friction_score: number;
   total_revenue_at_risk: number;
   outcomes_by_action: Record<string, ActionOutcome>;
+  outcomes_by_payment_method: Record<string, PaymentMethodOutcome>;
   exceptions_list: ExceptionItem[];
 }
 
@@ -37,6 +47,7 @@ export default function Dashboard() {
   const [running, setRunning] = useState(false);
   const [maxRetries, setMaxRetries] = useState(3);
   const [cooldownHours, setCooldownHours] = useState(24);
+  const [particles, setParticles] = useState<{id: number}[]>([]);
 
   const fetchDashboardData = async () => {
     try {
@@ -88,6 +99,12 @@ export default function Dashboard() {
         ws.onmessage = (e) => {
           const msg = JSON.parse(e.data);
           if (msg.type === "progress") {
+            const pid = Date.now() + Math.random();
+            setParticles(p => [...p.slice(-15), { id: pid }]);
+            setTimeout(() => {
+              setParticles(p => p.filter(x => x.id !== pid));
+            }, 1500);
+
             setStatus(prev => prev ? { ...prev, processed_records: msg.processed } : prev);
             if (msg.recovered_revenue !== undefined) {
               setMetrics(prev => prev ? {
@@ -231,8 +248,12 @@ export default function Dashboard() {
             <h3 className="text-lg font-semibold mb-6 border-b border-surface2 pb-2">Recovery Pipeline</h3>
             
             <div className="flex flex-col md:flex-row justify-between items-center space-y-4 md:space-y-0 relative">
-              {/* Desktop connecting line */}
-              <div className="hidden md:block absolute top-1/2 left-0 right-0 h-1 bg-surface2 -translate-y-1/2 z-0"></div>
+              {/* Desktop connecting line with particles */}
+              <div className="hidden md:block absolute top-1/2 left-0 right-0 h-1 bg-surface2 -translate-y-1/2 z-0">
+                 {particles.map(p => (
+                   <div key={p.id} className="particle"></div>
+                 ))}
+              </div>
               
               <FunnelStep title="Detected" count={detected} color="bg-surface2" />
               <FunnelStep title="Diagnosed" count={processed} color="bg-blue-900/50" />
@@ -242,8 +263,8 @@ export default function Dashboard() {
             </div>
           </div>
 
-          {/* Exceptions & Actions */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Exceptions, Actions, and Segments */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="bg-surface border border-surface2 rounded-xl p-6 shadow-sm">
               <h3 className="text-lg font-semibold mb-4 border-b border-surface2 pb-2">Exceptions Log</h3>
               <div className="space-y-3 max-h-80 overflow-y-auto pr-2">
@@ -271,6 +292,23 @@ export default function Dashboard() {
                       <div className="flex items-center space-x-2">
                         <span className="text-sm font-bold bg-surface2 px-2 py-1 rounded text-accent-400">{metrics.outcomes_by_action[action].successes}</span>
                         <span className="text-xs opacity-50 font-medium">/ {metrics.outcomes_by_action[action].count} attempted</span>
+                      </div>
+                    </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="bg-surface border border-surface2 rounded-xl p-6 shadow-sm flex flex-col">
+              <h3 className="text-lg font-semibold mb-4 border-b border-surface2 pb-2">Segment View</h3>
+              <div className="space-y-4 flex-1">
+                {metrics.outcomes_by_payment_method && Object.keys(metrics.outcomes_by_payment_method).map(method => (
+                    <div key={method} className="flex justify-between items-center bg-background p-3 rounded-md border border-surface2 border-l-4 border-l-accent-500">
+                      <span className="text-sm font-medium capitalize">{method.replace('_', ' ')}</span>
+                      <div className="flex flex-col text-right">
+                         <span className="text-sm font-bold text-accent-400">
+                           {metrics.outcomes_by_payment_method[method].recovery_rate_percent}%
+                         </span>
+                         <span className="text-xs opacity-50 font-medium">₹{metrics.outcomes_by_payment_method[method].recovered_revenue.toLocaleString()}</span>
                       </div>
                     </div>
                 ))}

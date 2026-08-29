@@ -13,6 +13,7 @@ class Transaction(Base):
     attempt_number = Column(Integer)
     status = Column(String)
     failure_reason = Column(String, nullable=True)
+    payment_method = Column(String, nullable=True, default="unknown")
     
 class Diagnosis(Base):
     __tablename__ = "diagnoses"

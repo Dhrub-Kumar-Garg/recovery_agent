@@ -143,12 +143,42 @@ async def get_audit_trail(id: str, db: Session = Depends(get_db)):
     decisions = db.query(Decision).filter_by(transaction_id=id).all()
     actions = db.query(Action).filter_by(transaction_id=id).all()
     
+    # Generate LLM Narrative (Mocked sophisticated template for reliability in demo)
+    llm_narrative = "Insufficient data to generate reasoning."
+    if diag and decisions:
+        d = diag[0]
+        dec = decisions[0]
+        action_map = {
+            "smart_retry": "Retried via smart routing",
+            "payment_link": "Dispatched a payment link",
+            "reminder_nudge": "Sent a reminder nudge",
+            "mandate_reauth": "Triggered mandate re-auth",
+            "escalate_human": "Escalated to human review",
+            "no_action": "Halted automated recovery"
+        }
+        action_str = action_map.get(dec.action, f"Executed {dec.action}")
+        conf_str = f"high confidence ({int(d.confidence*100)}%)" if d.confidence >= 0.8 else f"low confidence ({int(d.confidence*100)}%)"
+        reasoning_map = {
+            "insufficient_funds": "because the account had insufficient funds.",
+            "invalid_token": "due to an expired or invalid token.",
+            "gateway_timeout": "because the upstream bank gateway timed out.",
+            "customer_cancelled": "since the customer explicitly cancelled the mandate."
+        }
+        reason_str = reasoning_map.get(d.predicted_reason, f"due to {d.predicted_reason}.")
+        
+        # Add guardrail context if blocked
+        if dec.guardrail_status == "blocked":
+            llm_narrative = f"{action_str} {reason_str} However, this was blocked by guardrails: {dec.reason_string.split(':')[1].strip() if ':' in dec.reason_string else dec.reason_string}"
+        else:
+            llm_narrative = f"{action_str} with {conf_str} {reason_str}"
+    
     return {
         "transaction": {
             "id": txn.transaction_id,
             "amount": txn.amount,
             "status": txn.status
         },
+        "llm_narrative": llm_narrative,
         "diagnoses": [{"predicted": d.predicted_reason, "confidence": d.confidence, "evidence": d.evidence} for d in diag],
         "decisions": [{"action": d.action, "reason": d.reason_string, "guardrail": d.guardrail_status} for d in decisions],
         "actions": [{"action": a.action, "status": a.status, "detail": a.detail} for a in actions]

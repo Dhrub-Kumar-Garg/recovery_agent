@@ -90,7 +90,8 @@ def process_batch_in_process(batch_id: str, count: int, max_retries: int = 3, co
                                 scheduled_date=str(record.get("scheduled_date", "")),
                                 attempt_number=int(record.get("attempt_number", 1)),
                                 status=str(record.get("status", "")),
-                                failure_reason=str(record.get("failure_reason", ""))
+                                failure_reason=str(record.get("failure_reason", "")),
+                                payment_method=str(record.get("payment_method", "unknown"))
                             )
                             db.add(txn)
                         else:

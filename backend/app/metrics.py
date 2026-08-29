@@ -87,6 +87,20 @@ def compute_batch_metrics(batch_id: str, db: Session) -> Dict[str, Any]:
             elif "opt" in reason or "cancelled" in reason:
                 guardrail_blocks["opt_out"] += 1
     
+    outcomes_by_method = {}
+    for t in txns:
+        method = t.payment_method or "unknown"
+        if method not in outcomes_by_method:
+            outcomes_by_method[method] = {"total_revenue": 0.0, "recovered_revenue": 0.0, "total_count": 0, "recovered_count": 0}
+        outcomes_by_method[method]["total_revenue"] += t.amount
+        outcomes_by_method[method]["total_count"] += 1
+        if t.transaction_id in recovered_txns:
+            outcomes_by_method[method]["recovered_revenue"] += t.amount
+            outcomes_by_method[method]["recovered_count"] += 1
+            
+    for method, stats in outcomes_by_method.items():
+        stats["recovery_rate_percent"] = round((stats["recovered_revenue"] / stats["total_revenue"] * 100), 2) if stats["total_revenue"] > 0 else 0.0
+    
     return {
         "total_revenue_at_risk": total_revenue,
         "revenue_recovered": revenue_recovered,
@@ -96,6 +110,7 @@ def compute_batch_metrics(batch_id: str, db: Session) -> Dict[str, Any]:
         "customer_friction_score": round(br.customer_friction_score, 2),
         "outcomes_by_failure_reason": outcomes_by_reason,
         "outcomes_by_action": outcomes_by_act,
+        "outcomes_by_payment_method": outcomes_by_method,
         "exceptions_count": len(exceptions_list),
         "exceptions_list": exceptions_list,
         "guardrail_blocks": guardrail_blocks,
