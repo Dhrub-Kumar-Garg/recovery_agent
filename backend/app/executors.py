@@ -1,0 +1,54 @@
+import uuid
+import random
+from datetime import datetime
+
+# Mocked database table for human escalations
+SUPPORT_QUEUE = []
+
+def _get_base_result(action: str, status: str, detail: str) -> dict:
+    return {
+        "action": action,
+        "status": status,
+        "timestamp": datetime.now().isoformat(),
+        "simulated": True,
+        "detail": detail
+    }
+
+def execute_smart_retry(record: dict, success_prob: float = 0.5) -> dict:
+    """Stubbed Razorpay retry function."""
+    is_success = random.random() < success_prob
+    status = "success" if is_success else "failed"
+    detail = f"Mocked Razorpay retry for txn {record.get('transaction_id')} resulted in {status}."
+    return _get_base_result("smart_retry", status, detail)
+
+def execute_payment_link(record: dict) -> dict:
+    """Prints/logs a simulated SMS payload with a payment link."""
+    link = f"https://rzp.io/mock/{uuid.uuid4().hex[:8]}"
+    msg = f"SMS Payload: Dear customer, your payment of {record.get('amount', 'amount')} failed. Pay here: {link}"
+    print(f"[LOG] {msg}")
+    return _get_base_result("payment_link", "sent", msg)
+
+def execute_mandate_reauth(record: dict) -> dict:
+    """Returns a simulated re-auth link."""
+    link = f"https://rzp.io/reauth/{uuid.uuid4().hex[:8]}"
+    detail = f"Generated mandate re-auth link: {link}"
+    return _get_base_result("mandate_reauth", "generated", detail)
+
+def execute_reminder_nudge(record: dict) -> dict:
+    """Prints/logs a simulated SMS payload for a reminder."""
+    msg = f"SMS Payload: Friendly reminder! We will re-attempt your payment of {record.get('amount', 'amount')} tomorrow."
+    print(f"[LOG] {msg}")
+    return _get_base_result("reminder_nudge", "sent", msg)
+
+def execute_escalate_human(record: dict) -> dict:
+    """Writes a record to a support_queue (mocked as in-memory list)."""
+    ticket_id = f"TICKET_{uuid.uuid4().hex[:6].upper()}"
+    queue_entry = {
+        "ticket_id": ticket_id,
+        "customer_id": record.get("customer_id"),
+        "transaction_id": record.get("transaction_id"),
+        "created_at": datetime.now().isoformat()
+    }
+    SUPPORT_QUEUE.append(queue_entry)
+    detail = f"Escalated to human support queue with ticket ID {ticket_id}."
+    return _get_base_result("escalate_human", "escalated", detail)

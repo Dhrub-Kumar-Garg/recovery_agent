@@ -9,8 +9,16 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        background: "var(--background)",
-        foreground: "var(--foreground)",
+        background: "#0A0A0A", // Near black
+        foreground: "#E5E5E5",
+        accent: {
+          400: "#2dd4bf", // Teal 400 (money recovered)
+          500: "#14b8a6", // Teal 500
+          600: "#0d9488", // Teal 600
+        },
+        surface: "#171717", // Slightly lighter for cards/sidebar
+        surface2: "#262626", // Borders or active items
+        danger: "#ef4444", // Red for exceptions
       },
     },
   },
