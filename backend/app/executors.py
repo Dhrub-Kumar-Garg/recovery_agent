@@ -1,9 +1,18 @@
+import os
 import uuid
 import random
 from datetime import datetime
 
 # Mocked database table for human escalations
 SUPPORT_QUEUE = []
+
+# Initialize Razorpay Client
+rzp_key = os.getenv("RAZORPAY_KEY_ID")
+rzp_secret = os.getenv("RAZORPAY_KEY_SECRET")
+rzp_client = None
+if rzp_key and rzp_secret:
+    import razorpay
+    rzp_client = razorpay.Client(auth=(rzp_key, rzp_secret))
 
 def _get_base_result(action: str, status: str, detail: str) -> dict:
     return {
@@ -22,7 +31,35 @@ def execute_smart_retry(record: dict, success_prob: float = 0.5) -> dict:
     return _get_base_result("smart_retry", status, detail)
 
 def execute_payment_link(record: dict) -> dict:
-    """Prints/logs a simulated SMS payload with a payment link."""
+    """Creates a real Razorpay payment link if keys exist, else prints/logs a simulated SMS payload."""
+    if rzp_client:
+        try:
+            # Create actual Razorpay payment link
+            amount_paise = int(float(record.get('amount', 100)) * 100) # Razorpay amount is in paise
+            payload = {
+                "amount": amount_paise,
+                "currency": "INR",
+                "accept_partial": False,
+                "description": "Recovery Payment",
+                "reference_id": f"rec_{record.get('transaction_id')}_{uuid.uuid4().hex[:4]}",
+                "customer": {
+                    "contact": "+919999999999",
+                    "email": "customer@example.com"
+                },
+                "notify": {
+                    "sms": True,
+                    "email": True
+                },
+                "reminder_enable": True
+            }
+            response = rzp_client.payment_link.create(payload)
+            link = response.get('short_url')
+            msg = f"SMS Payload: Dear customer, your payment of {record.get('amount', 'amount')} failed. Pay here: {link}"
+            print(f"[LOG] REAL PAYMENT LINK GENERATED: {msg}")
+            return _get_base_result("payment_link", "sent", f"Created REAL Razorpay link: {link}")
+        except Exception as e:
+            print(f"Razorpay API Error, falling back to mock: {e}")
+
     link = f"https://rzp.io/mock/{uuid.uuid4().hex[:8]}"
     msg = f"SMS Payload: Dear customer, your payment of {record.get('amount', 'amount')} failed. Pay here: {link}"
     print(f"[LOG] {msg}")

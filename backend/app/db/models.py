@@ -56,3 +56,6 @@ class BatchRun(Base):
     recovered_count = Column(Integer, default=0)
     recovered_amount = Column(Float, default=0.0)
     exceptions_count = Column(Integer, default=0)
+    naive_recovered_count = Column(Integer, default=0)
+    naive_recovered_amount = Column(Float, default=0.0)
+    customer_friction_score = Column(Float, default=0.0)

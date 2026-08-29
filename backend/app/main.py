@@ -65,9 +65,9 @@ batch_queue = asyncio.Queue()
 
 async def batch_queue_worker():
     while True:
-        batch_id, count = await batch_queue.get()
+        batch_id, count, max_retries, cooldown_hours = await batch_queue.get()
         try:
-            await to_thread.run_sync(process_batch_in_process, batch_id, count, manager)
+            await to_thread.run_sync(process_batch_in_process, batch_id, count, max_retries, cooldown_hours, manager)
         except Exception as e:
             print(f"Batch failed: {e}")
         finally:
@@ -78,13 +78,13 @@ async def startup_event():
     asyncio.create_task(batch_queue_worker())
 
 @app.post("/batch/run")
-async def start_batch(count: int = 200, db: Session = Depends(get_db)):
+async def start_batch(count: int = 200, max_retries: int = 3, cooldown_hours: int = 24, db: Session = Depends(get_db)):
     batch_id = f"batch_{uuid.uuid4().hex[:8]}"
     br = BatchRun(batch_id=batch_id, total_records=count, status="running")
     db.add(br)
     db.commit()
     
-    await batch_queue.put((batch_id, count))
+    await batch_queue.put((batch_id, count, max_retries, cooldown_hours))
     return {"batch_id": batch_id, "status": "running", "target_count": count}
 
 @app.get("/batch/{batch_id}/status")

@@ -12,9 +12,11 @@ interface ExceptionItem {
   detail: string;
 }
 
-interface Metrics {
   revenue_recovered: number;
   recovery_rate_percent: number;
+  naive_revenue_recovered: number;
+  naive_recovery_rate_percent: number;
+  customer_friction_score: number;
   total_revenue_at_risk: number;
   outcomes_by_action: Record<string, ActionOutcome>;
   exceptions_list: ExceptionItem[];
@@ -33,6 +35,8 @@ export default function Dashboard() {
   const [status, setStatus] = useState<BatchStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
+  const [maxRetries, setMaxRetries] = useState(3);
+  const [cooldownHours, setCooldownHours] = useState(24);
 
   const fetchDashboardData = async () => {
     try {
@@ -117,7 +121,7 @@ export default function Dashboard() {
   const handleRunBatch = async () => {
     setRunning(true);
     try {
-      await fetch("http://127.0.0.1:8000/batch/run?count=200", { method: 'POST' });
+      await fetch(`http://127.0.0.1:8000/batch/run?count=200&max_retries=${maxRetries}&cooldown_hours=${cooldownHours}`, { method: 'POST' });
       // Wait a moment for DB row to initialize, then fetch state
       setTimeout(fetchDashboardData, 500);
     } catch (e) {
@@ -156,15 +160,29 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6 pb-12">
-      <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-bold tracking-wide">Live Recovery Funnel</h1>
-        <button 
-          onClick={handleRunBatch}
-          disabled={running || Boolean(status && status.status === 'running')}
-          className="bg-accent-500 hover:bg-accent-400 text-black font-semibold px-4 py-2 rounded-lg transition disabled:opacity-50"
-        >
-          {status && status.status === 'running' ? 'Processing...' : 'Run New Batch'}
-        </button>
+      <div className="flex justify-between items-start">
+        <h1 className="text-2xl font-bold tracking-wide mt-2">Live Recovery Funnel</h1>
+        
+        <div className="flex flex-col space-y-3 items-end">
+          <div className="flex space-x-4 items-center bg-surface border border-surface2 px-4 py-2 rounded-lg text-sm">
+            <div className="flex items-center space-x-2">
+              <label className="opacity-80">Max Retries: <span className="font-bold text-accent-400">{maxRetries}</span></label>
+              <input type="range" min="1" max="5" value={maxRetries} onChange={e => setMaxRetries(Number(e.target.value))} className="accent-accent-500" />
+            </div>
+            <div className="flex items-center space-x-2">
+              <label className="opacity-80">Cooldown: <span className="font-bold text-accent-400">{cooldownHours}h</span></label>
+              <input type="range" min="0" max="48" step="12" value={cooldownHours} onChange={e => setCooldownHours(Number(e.target.value))} className="accent-accent-500" />
+            </div>
+          </div>
+
+          <button 
+            onClick={handleRunBatch}
+            disabled={running || Boolean(status && status.status === 'running')}
+            className="bg-accent-500 hover:bg-accent-400 text-black font-semibold px-6 py-2 rounded-lg transition disabled:opacity-50 shadow-[0_0_15px_rgba(45,212,191,0.2)]"
+          >
+            {status && status.status === 'running' ? 'Processing...' : 'Run New Batch'}
+          </button>
+        </div>
       </div>
 
       {!metrics ? (
@@ -172,7 +190,7 @@ export default function Dashboard() {
       ) : (
         <>
           {/* Top Headline Numbers */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div className="bg-surface border border-surface2 rounded-xl p-6 shadow-sm border-t-4 border-t-accent-400 relative overflow-hidden">
               <div className="absolute top-0 right-0 p-4 opacity-10">
                  <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
@@ -188,6 +206,7 @@ export default function Dashboard() {
                 <div>
                   <p className="text-sm font-medium opacity-60 mb-1">Recovery Rate</p>
                   <p className="text-4xl font-bold">{metrics.recovery_rate_percent}%</p>
+                  <p className="text-xs text-foreground opacity-60 mt-1">vs {metrics.naive_recovery_rate_percent}% (Blind Retry)</p>
                 </div>
                 {trend && (
                   <div className={`flex items-center space-x-1 text-sm font-medium px-2 py-1 rounded ${trend.isUp ? 'text-accent-400 bg-accent-400/10' : 'text-danger bg-danger/10'}`}>
@@ -196,6 +215,14 @@ export default function Dashboard() {
                   </div>
                 )}
               </div>
+            </div>
+            
+            <div className="bg-surface border border-surface2 rounded-xl p-6 shadow-sm relative">
+              <p className="text-sm font-medium opacity-60 mb-1">Customer Friction Score</p>
+              <p className="text-4xl font-bold text-danger/80">
+                {metrics.customer_friction_score.toLocaleString()}
+              </p>
+              <p className="text-xs opacity-60 mt-1">(Total retry attempts × amount)</p>
             </div>
           </div>
 

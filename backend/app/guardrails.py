@@ -10,16 +10,23 @@ def enforce_guardrails(proposed_action: str, proposed_reason: str, context: dict
     attempt_number = context.get("attempt_number", 1)
     consecutive_failures = context.get("consecutive_failures", attempt_number - 1)
     last_attempt_time = context.get("last_attempt_time")
+    confidence = context.get("confidence", 1.0)
+    max_retries = context.get("max_retries", 3)
+    cooldown_hours = context.get("cooldown_hours", 24)
+
+    # 0. Confidence gate -> escalate_human
+    if confidence < 0.75:
+        return ("escalate_human", f"Blocked by guardrail: Diagnosis confidence ({confidence:.2f}) below 0.75 threshold.")
 
     # 1. Opt-out and Cancellations -> permanent stop (no_action)
     if opt_out or failure_reason == "customer_cancelled":
         return ("no_action", "Blocked by guardrail: Customer opted out or cancelled.")
 
-    # 2. Max attempts (max 3 per cycle) -> escalate_human
-    if attempt_number > 3 or consecutive_failures >= 3:
-        return ("escalate_human", "Blocked by guardrail: Max 3 recovery attempts reached.")
+    # 2. Max attempts -> escalate_human
+    if attempt_number > max_retries or consecutive_failures >= max_retries:
+        return ("escalate_human", f"Blocked by guardrail: Max {max_retries} recovery attempts reached.")
 
-    # 3. Minimum 24-hour cooldown
+    # 3. Minimum cooldown
     if last_attempt_time:
         if isinstance(last_attempt_time, str):
             try:
@@ -38,8 +45,8 @@ def enforce_guardrails(proposed_action: str, proposed_reason: str, context: dict
                     current_time = datetime.now()
                     
             delta = current_time - last_dt
-            if delta.total_seconds() < 24 * 3600:
-                return ("no_action", "Blocked by guardrail: Minimum 24-hour cooldown violated.")
+            if delta.total_seconds() < cooldown_hours * 3600:
+                return ("no_action", f"Blocked by guardrail: Minimum {cooldown_hours}-hour cooldown violated.")
 
     # 4. Safe to proceed
     return (proposed_action, proposed_reason)

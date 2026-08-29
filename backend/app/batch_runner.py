@@ -16,7 +16,7 @@ from app.executors import (
     execute_escalate_human
 )
 
-def process_batch_in_process(batch_id: str, count: int, manager=None):
+def process_batch_in_process(batch_id: str, count: int, max_retries: int = 3, cooldown_hours: int = 24, manager=None):
     db = SessionLocal()
     data_path = os.path.join(os.path.dirname(__file__), '..', '..', 'data', 'generated', 'train.csv')
     
@@ -31,6 +31,9 @@ def process_batch_in_process(batch_id: str, count: int, manager=None):
     exceptions = 0
     recovered_revenue = 0.0
     total_revenue = 0.0
+    naive_recovered = 0
+    naive_recovered_revenue = 0.0
+    total_friction = 0.0
     
     try:
         with open(data_path, 'r') as f:
@@ -50,7 +53,10 @@ def process_batch_in_process(batch_id: str, count: int, manager=None):
                             "failure_reason": failure_reason,
                             "attempt_number": attempt_number,
                             "consecutive_failures": int(record.get("consecutive_failures", attempt_number - 1)),
-                            "last_attempt_time": record.get("last_attempt_time", None)
+                            "last_attempt_time": record.get("last_attempt_time", None),
+                            "confidence": conf,
+                            "max_retries": max_retries,
+                            "cooldown_hours": cooldown_hours
                         }
                         action, guardrail_log = enforce_guardrails(proposed_action, proposed_reason, context)
                         
@@ -105,6 +111,16 @@ def process_batch_in_process(batch_id: str, count: int, manager=None):
                         processed += 1
                         total_revenue += float(record.get("amount", 0.0))
                         
+                        # Simulate naive blind retry probability (baseline of 45% success if we just retried everything not opted-out)
+                        if str(record.get("opt_out")).lower() != "true":
+                            import random
+                            if random.random() < 0.45:
+                                naive_recovered += 1
+                                naive_recovered_revenue += float(record.get("amount", 0.0))
+                        
+                        if action != "no_action":
+                            total_friction += float(record.get("amount", 0.0)) * attempt_number
+                        
                         if action != "no_action" and action != "escalate_human" and result.get("status") == "success":
                             recovered += 1
                             recovered_revenue += float(record.get("amount", 0.0))
@@ -137,7 +153,11 @@ def process_batch_in_process(batch_id: str, count: int, manager=None):
             "status": "completed",
             "finished_at": datetime.now(timezone.utc),
             "recovered_count": recovered,
-            "exceptions_count": exceptions
+            "recovered_amount": recovered_revenue,
+            "exceptions_count": exceptions,
+            "naive_recovered_count": naive_recovered,
+            "naive_recovered_amount": naive_recovered_revenue,
+            "customer_friction_score": total_friction
         })
         db.commit()
         if manager:
