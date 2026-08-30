@@ -1,12 +1,14 @@
 import Link from 'next/link';
-import { LayoutDashboard, Activity, FileText, ShieldCheck } from 'lucide-react';
+import { LayoutDashboard, Activity, ShieldCheck, User, MessageSquare, BarChart3 } from 'lucide-react';
 
 export default function Sidebar() {
   const navItems = [
     { name: 'Overview', href: '/', icon: LayoutDashboard },
     { name: 'Live Feed', href: '/feed', icon: Activity },
-    { name: 'Audit Trail', href: '/audit', icon: FileText },
+    { name: 'Analytics', href: '/analytics', icon: BarChart3 },
+    { name: 'Comms Preview', href: '/comms', icon: MessageSquare },
     { name: 'Compliance', href: '/compliance', icon: ShieldCheck },
+    { name: 'Ops Queue', href: '/ops', icon: User },
   ];
 
   return (
@@ -28,7 +30,7 @@ export default function Sidebar() {
         ))}
       </nav>
       <div className="p-4 border-t border-surface2 text-xs text-foreground opacity-50 text-center">
-        v1.0.0
+        v2.0.0
       </div>
     </div>
   );

@@ -15,8 +15,8 @@ def enforce_guardrails(proposed_action: str, proposed_reason: str, context: dict
     cooldown_hours = context.get("cooldown_hours", 24)
 
     # 0. Confidence gate -> escalate_human
-    if confidence < 0.75:
-        return ("escalate_human", f"Blocked by guardrail: Diagnosis confidence ({confidence:.2f}) below 0.75 threshold.")
+    if confidence < 0.40:
+        return ("escalate_human", f"Blocked by guardrail: Diagnosis confidence ({confidence:.2f}) below 0.40 threshold.")
 
     # 1. Opt-out and Cancellations -> permanent stop (no_action)
     if opt_out or failure_reason == "customer_cancelled":

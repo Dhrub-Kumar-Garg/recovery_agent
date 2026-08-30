@@ -50,10 +50,13 @@ def compute_batch_metrics(batch_id: str, db: Session) -> Dict[str, Any]:
         if act.status == "success":
             outcomes_by_act[act.action]["successes"] += 1
             
-    # Exceptions: records that hit escalate_human or exhausted retries without recovery
+    # Exceptions: records that hit escalate_human due to guardrail block, or exhausted retries without recovery
+    decisions = db.query(Decision).join(Transaction, Decision.transaction_id == Transaction.transaction_id).filter(Transaction.batch_id == batch_id).all()
+    dec_map = {d.transaction_id: d for d in decisions}
     exceptions_list = []
     for act in actions:
-        if act.action == "escalate_human" or (act.action == "smart_retry" and act.status == "failed"):
+        is_guardrail_block = dec_map.get(act.transaction_id) and dec_map[act.transaction_id].guardrail_status == "blocked"
+        if (act.action == "escalate_human" and is_guardrail_block) or (act.action == "smart_retry" and act.status == "failed"):
             exceptions_list.append({
                 "transaction_id": act.transaction_id,
                 "action": act.action,
@@ -80,9 +83,9 @@ def compute_batch_metrics(batch_id: str, db: Session) -> Dict[str, Any]:
     for d in decisions:
         if d.guardrail_status == "blocked":
             reason = str(d.reason_string).lower()
-            if "max 3" in reason:
+            if "max" in reason and "attempts" in reason:
                 guardrail_blocks["max_attempts"] += 1
-            elif "24-hour" in reason:
+            elif "cooldown" in reason:
                 guardrail_blocks["cooldown"] += 1
             elif "opt" in reason or "cancelled" in reason:
                 guardrail_blocks["opt_out"] += 1

@@ -23,19 +23,23 @@ def _get_base_result(action: str, status: str, detail: str) -> dict:
         "detail": detail
     }
 
-def execute_smart_retry(record: dict, success_prob: float = 0.5) -> dict:
-    """Stubbed Razorpay retry function."""
+def execute_smart_retry(record: dict, success_prob: float = 0.55) -> dict:
+    """Stubbed Razorpay retry — best for transient failures like bank_technical_decline."""
     is_success = random.random() < success_prob
     status = "success" if is_success else "failed"
     detail = f"Mocked Razorpay retry for txn {record.get('transaction_id')} resulted in {status}."
     return _get_base_result("smart_retry", status, detail)
 
 def execute_payment_link(record: dict) -> dict:
-    """Creates a real Razorpay payment link if keys exist, else prints/logs a simulated SMS payload."""
+    """Simulates sending a payment link and the customer completing payment.
+    In production, this would be async (webhook callback when customer pays).
+    For demo: ~70% of customers who receive a payment link end up paying."""
+    link = f"https://rzp.io/mock/{uuid.uuid4().hex[:8]}"
+    customer_paid = random.random() < 0.70
+
     if rzp_client:
         try:
-            # Create actual Razorpay payment link
-            amount_paise = int(float(record.get('amount', 100)) * 100) # Razorpay amount is in paise
+            amount_paise = int(float(record.get('amount', 100)) * 100)
             payload = {
                 "amount": amount_paise,
                 "currency": "INR",
@@ -46,39 +50,48 @@ def execute_payment_link(record: dict) -> dict:
                     "contact": "+919999999999",
                     "email": "customer@example.com"
                 },
-                "notify": {
-                    "sms": True,
-                    "email": True
-                },
+                "notify": {"sms": True, "email": True},
                 "reminder_enable": True
             }
             response = rzp_client.payment_link.create(payload)
-            link = response.get('short_url')
-            msg = f"SMS Payload: Aapka ₹{record.get('amount', 'amount')} ka payment fail ho gaya. Kripya is link se pay karein: {link}"
-            print(f"[LOG] REAL PAYMENT LINK GENERATED: {msg}")
-            return _get_base_result("payment_link", "sent", f"Created REAL Razorpay link: {link}")
+            link = response.get('short_url', link)
         except Exception as e:
             print(f"Razorpay API Error, falling back to mock: {e}")
 
-    link = f"https://rzp.io/mock/{uuid.uuid4().hex[:8]}"
-    msg = f"SMS Payload: Aapka ₹{record.get('amount', 'amount')} ka payment fail ho gaya. Kripya is link se pay karein: {link}"
+    msg = f"SMS: Aapka Rs.{record.get('amount', 'amount')} ka payment fail ho gaya. Link: {link}"
     print(f"[LOG] {msg}")
-    return _get_base_result("payment_link", "sent", msg)
+
+    if customer_paid:
+        return _get_base_result("payment_link", "success", f"Customer paid via link {link}. {msg}")
+    else:
+        return _get_base_result("payment_link", "sent", f"Link sent, awaiting customer action. {msg}")
 
 def execute_mandate_reauth(record: dict) -> dict:
-    """Returns a simulated re-auth link."""
+    """Simulates sending a mandate re-auth link and customer re-authorizing.
+    ~60% of customers re-authorize their mandate when prompted."""
     link = f"https://rzp.io/reauth/{uuid.uuid4().hex[:8]}"
-    detail = f"Generated mandate re-auth link: {link}"
-    return _get_base_result("mandate_reauth", "generated", detail)
+    customer_reauthed = random.random() < 0.60
+
+    if customer_reauthed:
+        return _get_base_result("mandate_reauth", "success", f"Customer re-authorized mandate via {link}.")
+    else:
+        return _get_base_result("mandate_reauth", "sent", f"Re-auth link sent ({link}), awaiting customer action.")
 
 def execute_reminder_nudge(record: dict) -> dict:
-    """Prints/logs a simulated SMS payload with a reminder."""
-    msg = f"SMS Payload: Hello! Aapka ₹{record.get('amount', 'amount')} ka due abhi pending hai. Kripya time par pay karein."
+    """Simulates sending a reminder nudge SMS.
+    ~45% of customers pay after receiving a reminder."""
+    msg = f"SMS: Hello! Aapka Rs.{record.get('amount', 'amount')} ka due abhi pending hai. Kripya time par pay karein."
     print(f"[LOG] {msg}")
-    return _get_base_result("reminder_nudge", "sent", msg)
+    customer_paid = random.random() < 0.45
+
+    if customer_paid:
+        return _get_base_result("reminder_nudge", "success", f"Customer paid after nudge. {msg}")
+    else:
+        return _get_base_result("reminder_nudge", "sent", f"Nudge sent, no action yet. {msg}")
 
 def execute_escalate_human(record: dict) -> dict:
-    """Writes a record to a support_queue (mocked as in-memory list)."""
+    """Writes a record to a support_queue (mocked as in-memory list).
+    Human agents resolve ~25% of escalated cases."""
     ticket_id = f"TICKET_{uuid.uuid4().hex[:6].upper()}"
     queue_entry = {
         "ticket_id": ticket_id,
@@ -87,5 +100,9 @@ def execute_escalate_human(record: dict) -> dict:
         "created_at": datetime.now().isoformat()
     }
     SUPPORT_QUEUE.append(queue_entry)
-    detail = f"Escalated to human support queue with ticket ID {ticket_id}."
-    return _get_base_result("escalate_human", "escalated", detail)
+    
+    human_resolved = random.random() < 0.25
+    if human_resolved:
+        return _get_base_result("escalate_human", "success", f"Human agent resolved case {ticket_id}.")
+    else:
+        return _get_base_result("escalate_human", "escalated", f"Escalated to human support queue with ticket ID {ticket_id}.")
